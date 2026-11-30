@@ -45,6 +45,7 @@ import { LyricSearch } from "../utils/LyricSearch"
 import { closeMidiInPorts, getMidiInputs, getMidiOutputs, receiveMidi, sendMidi } from "../utils/midi"
 import { deleteShows, deleteShowsNotIndexed, getAllShows, getEmptyShows, refreshAllShows } from "../utils/shows"
 import { correctSpelling } from "../utils/spellcheck"
+import { executeMusicAssistantCommand, getMusicAssistantPlayers, getMusicAssistantPlaylists, getMusicAssistantState, playMusicAssistantMedia } from "../utils/musicAssistant"
 import { executeSpotifyCommand, getSpotifyState } from "../utils/spotify"
 import checkForUpdates from "../utils/updater"
 import { sendToMain } from "./main"
@@ -264,6 +265,15 @@ export const mainResponses: MainResponses = {
         await executeSpotifyCommand(data.command, data.value)
         return true
     },
+    // Music Assistant
+    [Main.MUSIC_ASSISTANT_GET_STATE]: (data) => getMusicAssistantState(data),
+    [Main.MUSIC_ASSISTANT_COMMAND]: async (data) => {
+        await executeMusicAssistantCommand(data.config, data.command, data.value)
+        return true
+    },
+    [Main.MUSIC_ASSISTANT_PLAY]: (data) => playMusicAssistantMedia(data.config, data.uri),
+    [Main.MUSIC_ASSISTANT_PLAYERS]: (data) => getMusicAssistantPlayers(data),
+    [Main.MUSIC_ASSISTANT_PLAYLISTS]: (data) => getMusicAssistantPlaylists(data),
     // FFmpeg
     [Main.FFMPEG_CHECK]: async () => {
         const path = await resolveFfmpegPath()

@@ -199,6 +199,7 @@
         "play_no_audio": "Play without audio",
         "play_no_filters": "Play without filters",
         "fade_out": "Fade out",
+        "start_favorite": "Start favorite",
         "favourite": "Favorite",
         "effects_library_add": "Add to effects library",
         "effects_library_remove": "Remove from effects library",

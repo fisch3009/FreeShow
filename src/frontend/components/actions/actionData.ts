@@ -133,6 +133,9 @@ export const actionData = {
     spotify_next: { name: "Spotify: media.next", icon: "nextFull" },
     spotify_previous: { name: "Spotify: media.previous", icon: "previousFull" },
 
+    // MUSIC ASSISTANT
+    music_assistant_favorite: { SECTION: "Music Assistant", canAddMultiple: true, name: "Music Assistant: media.start_favorite", icon: "music", input: "id" },
+
     // Smart
     smart_toggle_stt: { SECTION: "settings.ai", name: "actions.toggle_specific", replace: ["STT"], icon: "mic", input: "toggle" },
 

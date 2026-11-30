@@ -1,9 +1,10 @@
 <script lang="ts">
     import { onMount } from "svelte"
+    import { uid } from "uid"
     import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { Main } from "../../../../types/IPC/Main"
     import { requestMain, sendMain } from "../../../IPC/main"
-    import { activePage, activePopup, activeShow, activeTriggerFunction, cloudSyncData, connections, contentProviderData, disabledServers, maxConnections, notFound, obsData, outputs, popupData, ports, projectTemplates, providerConnections, saved, serverData, special } from "../../../stores"
+    import { activePage, activePopup, activeShow, activeTriggerFunction, cloudSyncData, connections, contentProviderData, disabledServers, maxConnections, musicAssistantData, notFound, obsData, outputs, popupData, ports, projectTemplates, providerConnections, saved, serverData, special } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { startRemoteController, stopRemoteController } from "../../../utils/remoteController"
     import { contentProviderSync } from "../../../utils/startup"
@@ -222,6 +223,48 @@
     let obsIP = $obsData.ip || "localhost"
     let obsPort = $obsData.port || 4455
     $: if (obsIP || obsPort) obsData.update((d) => ({ ...d, ip: obsIP, port: obsPort }))
+
+    // Music Assistant
+    let maPlayers: { value: string; label: string }[] = []
+    let maPlaylists: { value: string; label: string }[] = []
+    let maError = false
+
+    $: maConfig = { url: $musicAssistantData.url || "", token: $musicAssistantData.token || "", playerId: $musicAssistantData.playerId || "" }
+
+    async function loadMusicAssistant() {
+        if (!maConfig.url || !maConfig.token) return
+
+        const [players, playlists] = await Promise.all([requestMain(Main.MUSIC_ASSISTANT_PLAYERS, maConfig), requestMain(Main.MUSIC_ASSISTANT_PLAYLISTS, maConfig)])
+        maError = !players
+        maPlayers = (players || []).map((a) => ({ value: a.id, label: a.name + (a.available ? "" : " (offline)") }))
+        maPlaylists = (playlists || []).map((a) => ({ value: a.uri, label: a.name }))
+    }
+
+    function updateMusicAssistant(key: string, value: any) {
+        musicAssistantData.update((a) => ({ ...a, [key]: value }))
+    }
+
+    function addFavorite(uri: string, name = "") {
+        if (!uri) return
+        name = name || maPlaylists.find((a) => a.value === uri)?.label || uri
+        musicAssistantData.update((a) => ({ ...a, favorites: [...(a.favorites || []), { id: uid(), name, uri }] }))
+    }
+
+    function addEmptyFavorite() {
+        musicAssistantData.update((a) => ({ ...a, favorites: [...(a.favorites || []), { id: uid(), name: "", uri: "" }] }))
+    }
+
+    function updateFavorite(id: string, key: "name" | "uri", value: string) {
+        musicAssistantData.update((a) => ({ ...a, favorites: (a.favorites || []).map((f) => (f.id === id ? { ...f, [key]: value } : f)) }))
+    }
+
+    function removeFavorite(id: string) {
+        musicAssistantData.update((a) => ({ ...a, favorites: (a.favorites || []).filter((f) => f.id !== id) }))
+    }
+
+    onMount(() => {
+        if ($musicAssistantData.enabled) loadMusicAssistant()
+    })
 </script>
 
 {#each servers as server}
@@ -426,3 +469,43 @@
 {#if $obsData.enabled && obsWasDisabled}
     <Tip value="edit.position: guide_title.drawer > tabs.functions > OBS Studio" top={15} />
 {/if}
+
+<!-- Music Assistant -->
+<Title label="Music Assistant" icon="music" />
+
+<InputRow arrow={$musicAssistantData.enabled}>
+    <MaterialToggleSwitch
+        label="Music Assistant"
+        style="width: 100%;"
+        checked={$musicAssistantData.enabled}
+        defaultValue={false}
+        on:change={(e) => {
+            updateMusicAssistant("enabled", e.detail)
+            if (e.detail) loadMusicAssistant()
+        }}
+    />
+
+    <div slot="menu">
+        <MaterialTextInput label="URL" value={$musicAssistantData.url || ""} placeholder="http://192.168.1.10:8095" on:change={(e) => updateMusicAssistant("url", e.detail)} />
+        <MaterialTextInput label="Access token" type="password" value={$musicAssistantData.token || ""} on:change={(e) => updateMusicAssistant("token", e.detail)} />
+        <MaterialButton on:click={loadMusicAssistant} icon="refresh" disabled={!maConfig.url || !maConfig.token}>Load players</MaterialButton>
+        {#if maError}
+            <p style="padding: 0 10px; color: var(--secondary);">Could not connect to Music Assistant</p>
+        {/if}
+
+        <MaterialDropdown label="Player" value={maConfig.playerId} options={maPlayers.length ? maPlayers : maConfig.playerId ? [{ value: maConfig.playerId, label: maConfig.playerId }] : []} on:change={(e) => updateMusicAssistant("playerId", e.detail)} />
+
+        {#each $musicAssistantData.favorites || [] as favorite}
+            <InputRow>
+                <MaterialTextInput label="media.favourite" value={favorite.name} on:change={(e) => updateFavorite(favorite.id, "name", e.detail)} />
+                <MaterialTextInput label="URI" value={favorite.uri} on:change={(e) => updateFavorite(favorite.id, "uri", e.detail)} />
+                <MaterialButton icon="delete" title="actions.remove" on:click={() => removeFavorite(favorite.id)} />
+            </InputRow>
+        {/each}
+
+        {#if maPlaylists.length}
+            <MaterialDropdown label="Add favorite playlist" value="" options={maPlaylists} on:change={(e) => addFavorite(e.detail)} />
+        {/if}
+        <MaterialButton icon="add" on:click={addEmptyFavorite}>Add favorite (URI)</MaterialButton>
+    </div>
+</InputRow>

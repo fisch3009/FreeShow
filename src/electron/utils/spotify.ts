@@ -1,6 +1,6 @@
 import { type ChildProcess, exec, fork } from "child_process"
 import os from "os"
-import type { SpotifyState } from "../../types/Main"
+import type { MediaState } from "../../types/Main"
 
 // ----- BRIDGE LOGIC (Windows only) -----
 if (process.env.SPOTIFY_BRIDGE === "true") {
@@ -113,7 +113,7 @@ const isWin = os.platform() === "win32"
 const isLinux = os.platform() === "linux"
 let bridge: ChildProcess | null = null
 let initialized = false
-let pending: ((s: SpotifyState | null) => void) | null = null
+let pending: ((s: MediaState | null) => void) | null = null
 let isDisabled = false
 
 // retry backoff
@@ -148,7 +148,7 @@ export function initSpotify() {
                     resetPollFailure()
                 } else if (msg.type === "state" && pending) {
                     const r = msg.state
-                    pending(r?.title ? { isPlaying: r.statusName === "PLAYING", title: r.title, artist: r.artist, albumArt: r.albumArtBase64, positionSec: (r.positionMs || 0) / 1000, durationSec: (r.durationMs || 0) / 1000, volume: r.appVolume ?? 1, platform: "win32" } : null)
+                    pending(r?.title ? { isPlaying: r.statusName === "PLAYING", title: r.title, artist: r.artist, albumArt: r.albumArtBase64, positionSec: (r.positionMs || 0) / 1000, durationSec: (r.durationMs || 0) / 1000, volume: r.appVolume ?? 1, platform: "win32", source: "spotify" } : null)
                     pending = null
                 } else if (msg.type === "error") {
                     if (msg.error?.includes("Visual C++ Redistributable") || msg.error?.includes("Failed to load shared library")) isDisabled = true
@@ -214,7 +214,7 @@ on error
     return "NOT_RUNNING"
 end try`
 
-export async function getSpotifyState(): Promise<SpotifyState | null> {
+export async function getSpotifyState(): Promise<MediaState | null> {
     try {
         if (isMac) {
             if (shouldSkipPoll()) return null
@@ -229,7 +229,7 @@ export async function getSpotifyState(): Promise<SpotifyState | null> {
                     resetPollFailure()
 
                     const p = out?.trim().split("|SEC|")
-                    res(!p || p.length < 5 ? null : { isPlaying: p[0] === "true", title: p[1], artist: p[2], positionSec: parseFloat(p[3]) || 0, durationSec: parseFloat(p[4]) || 0, albumArt: p[5] || undefined, volume: (parseInt(p[6]) || 0) / 100, platform: "darwin" })
+                    res(!p || p.length < 5 ? null : { isPlaying: p[0] === "true", title: p[1], artist: p[2], positionSec: parseFloat(p[3]) || 0, durationSec: parseFloat(p[4]) || 0, albumArt: p[5] || undefined, volume: (parseInt(p[6]) || 0) / 100, platform: "darwin", source: "spotify" })
                 })
             )
         }
@@ -265,7 +265,7 @@ export async function getSpotifyState(): Promise<SpotifyState | null> {
                     const art = out.match(/string\s+"mpris:artUrl"\s+variant\s+string\s+"([^"]+)"/)?.[1]
                     const pos = parseInt(out.match(/\bint64\s+(\d+)/)?.[1] || "0")
                     const vol = parseFloat(out.match(/double\s+([\d.]+)/)?.[1] || "1")
-                    res(title ? { isPlaying: out.includes("Playing"), title, artist: artist || "Unknown", positionSec: pos / 1000000, durationSec: len / 1000000, albumArt: art, volume: vol, platform: "linux" } : null)
+                    res(title ? { isPlaying: out.includes("Playing"), title, artist: artist || "Unknown", positionSec: pos / 1000000, durationSec: len / 1000000, albumArt: art, volume: vol, platform: "linux", source: "spotify" } : null)
                 })
             })
         }

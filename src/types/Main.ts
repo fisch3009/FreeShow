@@ -29,16 +29,26 @@ export interface OS {
     arch: string
 }
 
-export interface SpotifyState {
+export type MediaCommand = "playpause" | "next" | "prev" | "seek" | "setVolume" | "pause"
+
+export interface MediaState {
+    source?: "spotify" | "music_assistant"
     isPlaying: boolean
     title: string
     artist: string
+    album?: string
     albumArt?: string
     positionSec: number
     durationSec: number
     platform: NodeJS.Platform
     volume: number
     bgColor?: string
+}
+
+export interface MusicAssistantConfig {
+    url: string
+    token: string
+    playerId: string
 }
 
 export interface Option {

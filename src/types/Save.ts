@@ -91,6 +91,7 @@ export type SaveListSettings =
     | "timecode"
     | "contentProviderData"
     | "obsData"
+    | "musicAssistantData"
     | "ai"
 
 export interface SaveData {

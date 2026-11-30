@@ -66,6 +66,7 @@ import {
     mediaOptions,
     mediaTags,
     metronome,
+    musicAssistantData,
     obsData,
     openedFolders,
     outLocked,
@@ -215,6 +216,7 @@ export function save(closeWhenFinished = false, customTriggers: SaveActions = {}
         timecode: get(timecode),
         contentProviderData: get(contentProviderData),
         obsData: get(obsData),
+        musicAssistantData: get(musicAssistantData),
         ai: get(ai)
     }
 
@@ -547,6 +549,7 @@ const saveList: { [key in SaveList]: any } = {
     contentProviderData,
     providerItemLinks,
     obsData: null,
+    musicAssistantData: null,
     effects,
     audioRouting,
     deletedDefaults: null,

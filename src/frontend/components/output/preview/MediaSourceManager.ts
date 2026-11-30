@@ -1,25 +1,25 @@
 import { get, writable } from "svelte/store"
 import { Main } from "../../../../types/IPC/Main"
-import type { SpotifyState } from "../../../../types/Main"
+import type { MediaCommand, MediaState, MusicAssistantConfig } from "../../../../types/Main"
 import { requestMain } from "../../../IPC/main"
 import { wait } from "../../../utils/common"
-import { special } from "../../../stores"
+import { musicAssistantData, special } from "../../../stores"
 
-export const spotifyState = writable<SpotifyState | null>(null)
-export const spotifyIsFading = writable(false)
+export const mediaState = writable<MediaState | null>(null)
+export const mediaIsFading = writable(false)
 
 let fetchInt: any
 let progressInt: any
 let unsubscribeState: (() => void) | null = null
 let fetching = false
-let lastFetched: SpotifyState | null = null
+let lastFetched: MediaState | null = null
 let lock = 0
 let lastArt: string | null = null
 
-export function initSpotifyManager() {
+export function initMediaSourceManager() {
     let currentInterval = 1000
     let lastUsed = Date.now()
-    unsubscribeState = spotifyState.subscribe((s) => {
+    unsubscribeState = mediaState.subscribe((s) => {
         if (s && (s.isPlaying || s.positionSec > 0)) lastUsed = Date.now()
     })
 
@@ -38,11 +38,11 @@ export function initSpotifyManager() {
     scheduleFetch(1000)
 
     progressInt = setInterval(() => {
-        spotifyState.update((s) => (s?.isPlaying && s.positionSec < s.durationSec ? { ...s, positionSec: s.positionSec + 0.05 } : s))
+        mediaState.update((s) => (s?.isPlaying && s.positionSec < s.durationSec ? { ...s, positionSec: s.positionSec + 0.05 } : s))
     }, 50)
 }
 
-export function destroySpotifyManager() {
+export function destroyMediaSourceManager() {
     clearInterval(fetchInt)
     clearInterval(progressInt)
     if (unsubscribeState) {
@@ -51,19 +51,35 @@ export function destroySpotifyManager() {
     }
 }
 
+export function getMusicAssistantConfig(): MusicAssistantConfig | null {
+    const data = get(musicAssistantData)
+    if (!data.enabled || !data.url || !data.token || !data.playerId) return null
+    return { url: data.url, token: data.token, playerId: data.playerId }
+}
+
+// Spotify has priority, if it is not running the selected Music Assistant player is used
+async function requestState(): Promise<MediaState | null> {
+    const spotify = await requestMain(Main.SPOTIFY_GET_STATE)
+    if (spotify) return spotify
+
+    const config = getMusicAssistantConfig()
+    if (!config) return null
+    return requestMain(Main.MUSIC_ASSISTANT_GET_STATE, config)
+}
+
 async function fetchState() {
     if (fetching) return
     fetching = true
     try {
-        const res = await requestMain(Main.SPOTIFY_GET_STATE)
+        const res = await requestState()
         if (!res) {
-            spotifyState.set(null)
+            mediaState.set(null)
             lastFetched = lastArt = null
             return
         }
 
-        spotifyState.update((curr) => {
-            let newState = res as SpotifyState
+        mediaState.update((curr) => {
+            let newState = res as MediaState
             if (curr && lastFetched && res.title === curr.title) {
                 const diff = Math.abs(res.positionSec - curr.positionSec)
                 if (Date.now() < lock) res.isPlaying = curr.isPlaying
@@ -74,7 +90,9 @@ async function fetchState() {
                 }
             }
 
-            if (newState.albumArt && newState.albumArt !== lastArt) {
+            if (newState.bgColor)
+                lastArt = newState.albumArt || null // color is already provided by the source
+            else if (newState.albumArt && newState.albumArt !== lastArt) {
                 lastArt = newState.albumArt
                 extractColor(newState.albumArt)
             } else if (!newState.albumArt) newState.bgColor = "transparent"
@@ -114,7 +132,7 @@ async function extractColor(url: string) {
         }
 
         const color = best.score < 0.1 ? (ctx.drawImage(img, 0, 0, 1, 1), ctx.getImageData(0, 0, 1, 1).data) : [best.r, best.g, best.b]
-        spotifyState.update((s) => (s ? { ...s, bgColor: `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.2)` } : s))
+        mediaState.update((s) => (s ? { ...s, bgColor: `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.2)` } : s))
     }
 }
 
@@ -138,28 +156,48 @@ function rgbToHsl(r: number, g: number, b: number) {
     return { h, s, l }
 }
 
-const runCmd = async (command: string, value?: number) => {
-    await requestMain(Main.SPOTIFY_COMMAND, { command, value } as any)
+const runCmd = async (command: MediaCommand, value?: number) => {
+    if (get(mediaState)?.source === "music_assistant") {
+        const config = getMusicAssistantConfig()
+        if (config) await requestMain(Main.MUSIC_ASSISTANT_COMMAND, { config, command, value })
+        return
+    }
+
+    await requestMain(Main.SPOTIFY_COMMAND, { command, value })
+}
+
+export function playFavoriteById(id: string) {
+    const favorite = get(musicAssistantData).favorites?.find((a) => a.id === id)
+    if (favorite) return playFavorite(favorite.uri)
+}
+
+// start a Music Assistant playlist, album or track (uri) on the selected player
+export async function playFavorite(uri: string) {
+    const config = getMusicAssistantConfig()
+    if (!config || !uri) return
+
+    await requestMain(Main.MUSIC_ASSISTANT_PLAY, { config, uri })
+    setTimeout(fetchState, 800)
 }
 
 export const togglePlay = async () => {
-    spotifyState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: !s.isPlaying }) : s))
+    mediaState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: !s.isPlaying }) : s))
     await runCmd("playpause")
 }
 
-export function spotifyPlay() {
-    if (get(spotifyState)?.isPlaying) return
-    spotifyState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: true }) : s))
+export function mediaPlay() {
+    if (get(mediaState)?.isPlaying) return
+    mediaState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: true }) : s))
     return runCmd("playpause")
 }
-export function spotifyPause() {
-    if (!get(spotifyState)?.isPlaying) return
-    spotifyState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: false }) : s))
+export function mediaPause() {
+    if (!get(mediaState)?.isPlaying) return
+    mediaState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, isPlaying: false }) : s))
     return runCmd("playpause")
 }
 
-const skip = async (command: string) => {
-    spotifyState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, positionSec: 0, isPlaying: true }) : s))
+const skip = async (command: MediaCommand) => {
+    mediaState.update((s) => (s ? ((lock = Date.now() + 2000), { ...s, positionSec: 0, isPlaying: true }) : s))
     await runCmd(command)
     setTimeout(fetchState, 500)
 }
@@ -168,19 +206,19 @@ export const skipNext = () => skip("next")
 export const skipPrev = () => skip("prev")
 
 export async function seekTo(pos: number) {
-    spotifyState.update((s) => (s ? { ...s, positionSec: pos } : s))
+    mediaState.update((s) => (s ? { ...s, positionSec: pos } : s))
     await runCmd("seek", pos)
     setTimeout(fetchState, 300)
 }
 
 export async function fadePause() {
-    if (get(spotifyIsFading)) return
-    spotifyIsFading.set(true)
+    if (get(mediaIsFading)) return
+    mediaIsFading.set(true)
 
-    let startVol = get(spotifyState)?.volume || 1
-    const fresh = await requestMain(Main.SPOTIFY_GET_STATE)
+    let startVol = get(mediaState)?.volume || 1
+    const fresh = await requestState()
     if (fresh) {
-        if (!fresh.isPlaying) return spotifyIsFading.set(false)
+        if (!fresh.isPlaying) return mediaIsFading.set(false)
         startVol = fresh.volume
     }
 
@@ -196,5 +234,5 @@ export async function fadePause() {
     await runCmd("pause")
     await wait(500)
     await runCmd("setVolume", startVol)
-    spotifyIsFading.set(false)
+    mediaIsFading.set(false)
 }

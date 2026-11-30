@@ -24,7 +24,7 @@ import { OutputHelper } from "../helpers/OutputHelper"
 import { changeOutputStyle, playSlideTimers, randomSlide, replaceDynamicValues, selectProjectShow, sendMidi, startShowSync } from "../helpers/showActions"
 import { startTimerById, startTimerByName, stopTimers } from "../helpers/timerTick"
 import { clearAll, clearBackground, clearDrawing, clearOverlay, clearOverlays, clearScene, clearSlide, clearTimers, restoreOutput } from "../output/clear"
-import { fadePause, skipNext, skipPrev, spotifyPause, spotifyPlay } from "../output/preview/SpotifyManager"
+import { fadePause, mediaPause, mediaPlay, playFavoriteById, skipNext, skipPrev } from "../output/preview/MediaSourceManager"
 import { formatText } from "../show/formatTextEditor"
 import { getPlainEditorText } from "../show/getTextEditor"
 import { pauseTimeline, setTimelineTime, startTimeline, stopTimeline } from "../timeline/TimelinePlayback"
@@ -370,11 +370,14 @@ export const API_ACTIONS = {
     obs_stop_recording: () => obsStopRecording(),
 
     // Spotify
-    spotify_play: () => spotifyPlay(),
-    spotify_pause: () => spotifyPause(),
+    spotify_play: () => mediaPlay(), // works with the active media source (Spotify or Music Assistant)
+    spotify_pause: () => mediaPause(),
     spotify_fade_out: () => fadePause(),
     spotify_next: () => skipNext(),
     spotify_previous: () => skipPrev(),
+
+    // Music Assistant
+    music_assistant_favorite: (data: API_id) => playFavoriteById(data.id),
 
     // Smart
     smart_toggle_stt: (data: API_toggle_specific = {}) => toggleSttListening(data),

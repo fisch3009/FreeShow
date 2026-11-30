@@ -86,6 +86,7 @@ export const defaultSettings: { [key in SaveListSettings]: any } = {
         }
     },
     obsData: {},
+    musicAssistantData: {},
     ai: {}
 }
 

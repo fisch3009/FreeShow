@@ -5,16 +5,23 @@
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
-    import { destroySpotifyManager, fadePause, initSpotifyManager, seekTo, skipNext, skipPrev, spotifyIsFading, spotifyState, togglePlay } from "./SpotifyManager"
+    import { musicAssistantData } from "../../../stores"
+    import { destroyMediaSourceManager, fadePause, initMediaSourceManager, mediaIsFading, mediaState, playFavorite, seekTo, skipNext, skipPrev, togglePlay } from "./MediaSourceManager"
 
     let isHovering = false
     let isMinimized = false
     let pauseTimer: any
     let hoverTimer: any
 
-    function openSpotify() {
+    function openSource() {
+        if ($mediaState?.source === "music_assistant") {
+            if ($musicAssistantData.url) sendMain(Main.URL, $musicAssistantData.url)
+            return
+        }
         sendMain(Main.URL, "spotify:")
     }
+
+    $: favorites = $musicAssistantData.enabled && $musicAssistantData.playerId ? $musicAssistantData.favorites || [] : []
 
     function handleMouseEnter() {
         clearTimeout(hoverTimer)
@@ -33,11 +40,11 @@
     }
 
     onMount(() => {
-        initSpotifyManager()
+        initMediaSourceManager()
     })
 
     onDestroy(() => {
-        destroySpotifyManager()
+        destroyMediaSourceManager()
         clearTimeout(pauseTimer)
         clearTimeout(hoverTimer)
     })
@@ -47,14 +54,14 @@
     let isFirstRun = true
 
     $: {
-        const nextPlaying = !!$spotifyState?.isPlaying
-        const nextFading = $spotifyIsFading
+        const nextPlaying = !!$mediaState?.isPlaying
+        const nextFading = $mediaIsFading
 
         if (nextPlaying || nextFading) {
             clearTimeout(pauseTimer)
             pauseTimer = null
             isMinimized = false
-        } else if ($spotifyState) {
+        } else if ($mediaState) {
             if (isFirstRun || isFading) {
                 clearTimeout(pauseTimer)
                 pauseTimer = null
@@ -65,13 +72,13 @@
                     pauseTimer = null
                 }, 1500)
             }
-        } else if (!$spotifyState) {
+        } else if (!$mediaState) {
             clearTimeout(pauseTimer)
             pauseTimer = null
             isMinimized = false
         }
 
-        if ($spotifyState) isFirstRun = false
+        if ($mediaState) isFirstRun = false
         isPlaying = nextPlaying
         isFading = nextFading
     }
@@ -86,7 +93,7 @@
     }
 
     function handleBarPointerDown(e: PointerEvent) {
-        if ($spotifyIsFading) return
+        if ($mediaIsFading) return
         isDragging = true
         dragPercentage = getBarPercentageFromEvent(e)
         window.addEventListener("pointermove", handleBarPointerMove)
@@ -103,14 +110,14 @@
         isDragging = false
         window.removeEventListener("pointermove", handleBarPointerMove)
         window.removeEventListener("pointerup", handleBarPointerUp)
-        if ($spotifyState) seekTo(dragPercentage * $spotifyState.durationSec)
+        if ($mediaState) seekTo(dragPercentage * $mediaState.durationSec)
     }
 
     function handleSeek(e: MouseEvent) {
-        if ($spotifyIsFading) return
+        if ($mediaIsFading) return
         const rect = barEl.getBoundingClientRect()
         const percentage = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-        if ($spotifyState) seekTo(percentage * $spotifyState.durationSec)
+        if ($mediaState) seekTo(percentage * $mediaState.durationSec)
     }
 
     function formatTime(seconds: number) {
@@ -121,44 +128,56 @@
     }
 </script>
 
-{#if $spotifyState}
-    <div class="spotify-controller" class:fading={$spotifyIsFading} class:minimized={isMinimized && !isHovering} on:mouseenter={handleMouseEnter} on:mouseleave={handleMouseLeave} style="--dynamic-bg: {$spotifyState.bgColor || 'transparent'}">
-        <div class="header" on:click={openSpotify}>
-            {#if $spotifyState.albumArt}
-                <img class="album-art" src={$spotifyState.albumArt} alt="Album Art" draggable="false" />
-            {:else}
-                <Icon id="spotify" color="#1db954" size={1.2} box={50} white />
-            {/if}
-            <div class="info">
-                <div class="title">{$spotifyState.title || "Unknown Title"}</div>
-                <div class="artist">{$spotifyState.artist || "Unknown Artist"}</div>
+{#if $mediaState || favorites.length}
+    <div class="spotify-controller" class:fading={$mediaIsFading} class:minimized={isMinimized && !isHovering} on:mouseenter={handleMouseEnter} on:mouseleave={handleMouseLeave} style="--dynamic-bg: {$mediaState?.bgColor || 'transparent'}">
+        {#if $mediaState}
+            <div class="header" on:click={openSource}>
+                {#if $mediaState.albumArt}
+                    <img class="album-art" src={$mediaState.albumArt} alt="Album Art" draggable="false" />
+                {:else}
+                    <Icon id="spotify" color="#1db954" size={1.2} box={50} white />
+                {/if}
+                <div class="info">
+                    <div class="title">{$mediaState.title || "Unknown Title"}</div>
+                    <div class="artist">{[$mediaState.artist || "Unknown Artist", $mediaState.album].filter(Boolean).join(" • ")}</div>
+                </div>
             </div>
-        </div>
 
-        <div class="controls">
-            <MaterialButton on:click={skipPrev} title="media.previous" disabled={$spotifyIsFading}>
-                <Icon id="previousFull" white />
-            </MaterialButton>
-            <MaterialButton on:click={togglePlay} title={$spotifyState.isPlaying ? "media.pause" : "media.play"} class="play-btn" disabled={$spotifyIsFading}>
-                <Icon id={$spotifyState.isPlaying ? "pause" : "play"} white />
-            </MaterialButton>
-            <MaterialButton on:click={skipNext} title="media.next" disabled={$spotifyIsFading}>
-                <Icon id="nextFull" white />
-            </MaterialButton>
-        </div>
-
-        <div class="progress" class:disabled={$spotifyIsFading}>
-            <span class="time">{formatTime(isDragging && $spotifyState ? dragPercentage * $spotifyState.durationSec : $spotifyState.positionSec)}</span>
-            <div class="bar" class:dragging={isDragging} bind:this={barEl} on:pointerdown={handleBarPointerDown} on:click={handleSeek} style="touch-action: none;">
-                <!-- transition: {isDragging ? 'none' : 'width 0.1s linear'}; -->
-                <div class="fill" style="width: {isDragging && $spotifyState ? Math.min(dragPercentage * 100, 100) : Math.min(($spotifyState.positionSec / Math.max($spotifyState.durationSec, 1)) * 100, 100)}%;"></div>
+            <div class="controls">
+                <MaterialButton on:click={skipPrev} title="media.previous" disabled={$mediaIsFading}>
+                    <Icon id="previousFull" white />
+                </MaterialButton>
+                <MaterialButton on:click={togglePlay} title={$mediaState.isPlaying ? "media.pause" : "media.play"} class="play-btn" disabled={$mediaIsFading}>
+                    <Icon id={$mediaState.isPlaying ? "pause" : "play"} white />
+                </MaterialButton>
+                <MaterialButton on:click={skipNext} title="media.next" disabled={$mediaIsFading}>
+                    <Icon id="nextFull" white />
+                </MaterialButton>
             </div>
-            <span class="time">{formatTime($spotifyState.durationSec)}</span>
-        </div>
 
-        {#if $spotifyState.isPlaying}
-            <div class="fade-btn-wrap" class:show-fade={isHovering || $spotifyIsFading}>
-                <MaterialButton variant="outlined" on:click={fadePause} style="padding: 4px 8px;margin-top: 5px;background: none;" title="media.fade_out" disabled={$spotifyIsFading}>
+            <div class="progress" class:disabled={$mediaIsFading}>
+                <span class="time">{formatTime(isDragging ? dragPercentage * $mediaState.durationSec : $mediaState.positionSec)}</span>
+                <div class="bar" class:dragging={isDragging} bind:this={barEl} on:pointerdown={handleBarPointerDown} on:click={handleSeek} style="touch-action: none;">
+                    <!-- transition: {isDragging ? 'none' : 'width 0.1s linear'}; -->
+                    <div class="fill" style="width: {isDragging ? Math.min(dragPercentage * 100, 100) : Math.min(($mediaState.positionSec / Math.max($mediaState.durationSec, 1)) * 100, 100)}%;"></div>
+                </div>
+                <span class="time">{formatTime($mediaState.durationSec)}</span>
+            </div>
+        {/if}
+
+        {#if favorites.length}
+            <div class="favorites">
+                {#each favorites as favorite}
+                    <MaterialButton variant="outlined" on:click={() => playFavorite(favorite.uri)} style="padding: 4px 8px; background: none;" title={favorite.name} disabled={$mediaIsFading}>
+                        <p>{favorite.name}</p>
+                    </MaterialButton>
+                {/each}
+            </div>
+        {/if}
+
+        {#if $mediaState?.isPlaying}
+            <div class="fade-btn-wrap" class:show-fade={isHovering || $mediaIsFading}>
+                <MaterialButton variant="outlined" on:click={fadePause} style="padding: 4px 8px;margin-top: 5px;background: none;" title="media.fade_out" disabled={$mediaIsFading}>
                     <!-- <Icon id="volume_down" white /> -->
                     <Icon id="clear" white />
                     <p><T id="media.fade_out" /></p>
@@ -268,6 +287,15 @@
         margin-bottom: 2px;
     }
 
+    .favorites {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 5px;
+        margin-top: 8px;
+        width: 100%;
+    }
+
     .progress {
         display: flex;
         align-items: center;
@@ -292,6 +320,7 @@
     }
 
     .spotify-controller.minimized .controls,
+    .spotify-controller.minimized .favorites,
     .spotify-controller.minimized .progress {
         opacity: 0;
         max-height: 0;

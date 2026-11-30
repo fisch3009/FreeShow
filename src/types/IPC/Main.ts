@@ -10,7 +10,7 @@ import type { EncoderDetection } from "../../electron/streaming/encoderDetection
 import type { TimecodeMode } from "../../electron/timecode/timecode"
 import type { AIProviderId, AiSetupOptions, EngineStatus } from "../ai/Ai"
 import type { SttEngineOptions } from "../ai/AiSettings"
-import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, OS, SpotifyState, Subtitle } from "../Main"
+import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, MediaCommand, MediaState, MusicAssistantConfig, OS, Subtitle } from "../Main"
 import type { Output } from "../Output"
 import type { Folders, Projects } from "../Projects"
 import type { Dictionary, Resolution, Themes } from "../Settings"
@@ -183,6 +183,12 @@ export enum Main {
     // Spotify
     SPOTIFY_GET_STATE = "SPOTIFY_GET_STATE",
     SPOTIFY_COMMAND = "SPOTIFY_COMMAND",
+    // Music Assistant
+    MUSIC_ASSISTANT_GET_STATE = "MUSIC_ASSISTANT_GET_STATE",
+    MUSIC_ASSISTANT_COMMAND = "MUSIC_ASSISTANT_COMMAND",
+    MUSIC_ASSISTANT_PLAY = "MUSIC_ASSISTANT_PLAY",
+    MUSIC_ASSISTANT_PLAYERS = "MUSIC_ASSISTANT_PLAYERS",
+    MUSIC_ASSISTANT_PLAYLISTS = "MUSIC_ASSISTANT_PLAYLISTS",
     // FFmpeg Download
     FFMPEG_CHECK = "FFMPEG_CHECK",
     FFMPEG_DOWNLOAD = "FFMPEG_DOWNLOAD",
@@ -303,7 +309,13 @@ export interface MainSendPayloads {
     [Main.TIMECODE_AUDIO_DATA]: { mode: TimecodeMode; buffer: Uint8Array }
     // Spotify
     [Main.SPOTIFY_GET_STATE]: undefined
-    [Main.SPOTIFY_COMMAND]: { command: "playpause" | "next" | "prev" | "seek" | "setVolume" | "pause"; value?: number }
+    [Main.SPOTIFY_COMMAND]: { command: MediaCommand; value?: number }
+    // Music Assistant
+    [Main.MUSIC_ASSISTANT_GET_STATE]: MusicAssistantConfig
+    [Main.MUSIC_ASSISTANT_COMMAND]: { config: MusicAssistantConfig; command: MediaCommand; value?: number }
+    [Main.MUSIC_ASSISTANT_PLAY]: { config: MusicAssistantConfig; uri: string }
+    [Main.MUSIC_ASSISTANT_PLAYERS]: MusicAssistantConfig
+    [Main.MUSIC_ASSISTANT_PLAYLISTS]: MusicAssistantConfig
     // FFmpeg
     [Main.FFMPEG_CHECK]: undefined
     [Main.FFMPEG_DOWNLOAD]: undefined
@@ -419,8 +431,14 @@ export interface MainReturnPayloads {
     [Main.TIMECODE_AUDIO_DATA]: Buffer | void
     [Main.TIMECODE_STATUS]: "play" | "pause" | "stop" | void
     // Spotify
-    [Main.SPOTIFY_GET_STATE]: Promise<SpotifyState | null>
+    [Main.SPOTIFY_GET_STATE]: Promise<MediaState | null>
     [Main.SPOTIFY_COMMAND]: Promise<boolean>
+    // Music Assistant
+    [Main.MUSIC_ASSISTANT_GET_STATE]: Promise<MediaState | null>
+    [Main.MUSIC_ASSISTANT_COMMAND]: Promise<boolean>
+    [Main.MUSIC_ASSISTANT_PLAY]: Promise<boolean>
+    [Main.MUSIC_ASSISTANT_PLAYERS]: Promise<{ id: string; name: string; available: boolean }[] | null>
+    [Main.MUSIC_ASSISTANT_PLAYLISTS]: Promise<{ name: string; uri: string }[] | null>
     // FFmpeg
     [Main.FFMPEG_CHECK]: Promise<{ installed: boolean; path?: string }>
     [Main.FFMPEG_DOWNLOAD]: Promise<{ success: boolean; error?: string }>

@@ -25,7 +25,7 @@
     import ClearButtons from "./ClearButtons.svelte"
     import IcecastStatus from "./IcecastStatus.svelte"
     import MultiOutputs from "./MultiOutputs.svelte"
-    import SpotifyController from "./SpotifyController.svelte"
+    import MediaSourceController from "./MediaSourceController.svelte"
 
     $: allActiveOutputs = getActiveOutputs($outputs, true, true, true)
     $: outputId = allActiveOutputs[0]
@@ -298,7 +298,7 @@
         </div>
 
         <IcecastStatus />
-        <SpotifyController />
+        <MediaSourceController />
     {/if}
 </div>
 
