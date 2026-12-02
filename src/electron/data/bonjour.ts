@@ -130,6 +130,22 @@ function publishViaDnsSd(name: string, port: number, uniqueName: string) {
     }
 }
 
+// find services published by other devices (only browses, nothing is published)
+// not available on macOS, see the note at the top of this file
+export function findServices(type: string, protocol: "tcp" | "udp", timeoutMs = 2500): Promise<Service[]> {
+    return new Promise((resolve) => {
+        if (!bonjour) return resolve([])
+
+        const found: Service[] = []
+        const browser = bonjour.find({ type, protocol }, (service) => found.push(service))
+
+        setTimeout(() => {
+            browser.stop()
+            resolve(found)
+        }, timeoutMs)
+    })
+}
+
 /// HELPERS ///
 
 export function getLocalIPs() {

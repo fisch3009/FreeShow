@@ -189,6 +189,8 @@ export enum Main {
     MUSIC_ASSISTANT_PLAY = "MUSIC_ASSISTANT_PLAY",
     MUSIC_ASSISTANT_PLAYERS = "MUSIC_ASSISTANT_PLAYERS",
     MUSIC_ASSISTANT_PLAYLISTS = "MUSIC_ASSISTANT_PLAYLISTS",
+    MUSIC_ASSISTANT_DISCOVER = "MUSIC_ASSISTANT_DISCOVER",
+    MUSIC_ASSISTANT_LOGIN = "MUSIC_ASSISTANT_LOGIN",
     // FFmpeg Download
     FFMPEG_CHECK = "FFMPEG_CHECK",
     FFMPEG_DOWNLOAD = "FFMPEG_DOWNLOAD",
@@ -316,6 +318,8 @@ export interface MainSendPayloads {
     [Main.MUSIC_ASSISTANT_PLAY]: { config: MusicAssistantConfig; uri: string }
     [Main.MUSIC_ASSISTANT_PLAYERS]: MusicAssistantConfig
     [Main.MUSIC_ASSISTANT_PLAYLISTS]: MusicAssistantConfig
+    [Main.MUSIC_ASSISTANT_DISCOVER]: undefined
+    [Main.MUSIC_ASSISTANT_LOGIN]: { url: string }
     // FFmpeg
     [Main.FFMPEG_CHECK]: undefined
     [Main.FFMPEG_DOWNLOAD]: undefined
@@ -439,6 +443,8 @@ export interface MainReturnPayloads {
     [Main.MUSIC_ASSISTANT_PLAY]: Promise<boolean>
     [Main.MUSIC_ASSISTANT_PLAYERS]: Promise<{ id: string; name: string; available: boolean }[] | null>
     [Main.MUSIC_ASSISTANT_PLAYLISTS]: Promise<{ name: string; uri: string }[] | null>
+    [Main.MUSIC_ASSISTANT_DISCOVER]: Promise<{ name: string; url: string; version?: string }[]>
+    [Main.MUSIC_ASSISTANT_LOGIN]: Promise<string | null>
     // FFmpeg
     [Main.FFMPEG_CHECK]: Promise<{ installed: boolean; path?: string }>
     [Main.FFMPEG_DOWNLOAD]: Promise<{ success: boolean; error?: string }>

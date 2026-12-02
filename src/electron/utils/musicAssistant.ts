@@ -1,3 +1,7 @@
+import crypto from "crypto"
+import http from "http"
+import type { AddressInfo } from "net"
+import os from "os"
 import type { MediaCommand, MediaState, MusicAssistantConfig } from "../../types/Main"
 
 // Remote control for a Music Assistant server (https://www.music-assistant.io)
@@ -112,4 +116,82 @@ export async function getMusicAssistantPlaylists(cfg?: MusicAssistantConfig): Pr
     if (!Array.isArray(playlists)) return null
 
     return playlists.map((p: any) => ({ name: p.name, uri: p.uri }))
+}
+
+// SETUP (no manual token or address needed) //
+
+export interface MusicAssistantServer {
+    name: string
+    url: string
+    version?: string
+}
+
+// Music Assistant announces itself on the local network as "_mass._tcp" (the txt data holds its base_url)
+export function serverFromService(service: { name?: string; host?: string; port?: number; addresses?: string[]; txt?: any }): MusicAssistantServer | null {
+    const txt = service.txt || {}
+    const address = (service.addresses || []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a))
+    const url = (typeof txt.base_url === "string" && txt.base_url) || (address && service.port ? `http://${address}:${service.port}` : "")
+    if (!url) return null
+
+    return { name: (typeof txt.name === "string" && txt.name) || service.host || service.name || url, url, version: typeof txt.server_version === "string" ? txt.server_version : undefined }
+}
+
+// long-lived tokens (1 year) are not renewed automatically, but the one from the browser login is only valid for 30 days of inactivity
+async function createLongLivedToken(url: string, loginToken: string): Promise<string> {
+    const token = await api({ url, token: loginToken, playerId: "" }, "auth/token/create", { name: `FreeShow (${os.hostname()})` })
+    return typeof token === "string" && token ? token : loginToken
+}
+
+function resultPage(success: boolean) {
+    const message = success ? "Signed in to Music Assistant. You can close this window and return to FreeShow." : "Signing in to Music Assistant failed. Please go back to FreeShow and try again."
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>FreeShow</title></head><body style="font-family: sans-serif; text-align: center; margin-top: 20vh"><h2>FreeShow</h2><p>${message}</p></body></html>`
+}
+
+// Sign in through the browser: the user logs in on the Music Assistant login page and the server sends the access token back to a
+// temporary local address (the same flow as other desktop apps). The user never has to create or copy a token.
+export function loginMusicAssistant(url: string, openUrl: (target: string) => void, timeoutMs = 180000): Promise<string | null> {
+    const base = baseUrl(url)
+    if (!base) return Promise.resolve(null)
+
+    return new Promise((resolve) => {
+        const state = crypto.randomBytes(16).toString("hex")
+        let finished = false
+
+        const server = http.createServer(async (req, res) => {
+            const requestUrl = new URL(req.url || "/", "http://127.0.0.1")
+            // ignore anything that is not the redirect from our own login request (e.g. favicon, other pages in the browser)
+            if (requestUrl.pathname !== "/callback" || requestUrl.searchParams.get("state") !== state) {
+                res.writeHead(404).end()
+                return
+            }
+
+            const code = requestUrl.searchParams.get("code")
+            const token = code ? await createLongLivedToken(base, code) : null
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+            res.end(resultPage(!!token))
+            finish(token)
+        })
+
+        const timer = setTimeout(() => finish(null), timeoutMs)
+
+        function finish(token: string | null) {
+            if (finished) return
+            finished = true
+
+            clearTimeout(timer)
+            // let the response finish before closing
+            setTimeout(() => {
+                server.close()
+                server.closeAllConnections?.()
+            }, 500)
+            resolve(token)
+        }
+
+        server.on("error", () => finish(null))
+        // only reachable from this computer
+        server.listen(0, "127.0.0.1", () => {
+            const returnUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/callback?state=${state}`
+            openUrl(`${base}/login?return_url=${encodeURIComponent(returnUrl)}&device_name=${encodeURIComponent("FreeShow")}`)
+        })
+    })
 }

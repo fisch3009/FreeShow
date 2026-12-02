@@ -228,6 +228,10 @@
     let maPlayers: { value: string; label: string }[] = []
     let maPlaylists: { value: string; label: string }[] = []
     let maError = false
+    let maServers: { value: string; label: string }[] = []
+    let maSearching = false
+    let maLoggingIn = false
+    let maLoginFailed = false
 
     $: maConfig = { url: $musicAssistantData.url || "", token: $musicAssistantData.token || "", playerId: $musicAssistantData.playerId || "" }
 
@@ -238,6 +242,35 @@
         maError = !players
         maPlayers = (players || []).map((a) => ({ value: a.id, label: a.name + (a.available ? "" : " (offline)") }))
         maPlaylists = (playlists || []).map((a) => ({ value: a.uri, label: a.name }))
+    }
+
+    // Music Assistant servers announce themselves on the network
+    async function findMusicAssistantServers() {
+        maSearching = true
+        const servers = await requestMain(Main.MUSIC_ASSISTANT_DISCOVER, undefined, undefined, 8000)
+        maSearching = false
+
+        maServers = (servers || []).map((a) => ({ value: a.url, label: `${a.name} (${a.url})` }))
+        // no need to type anything if there is only one
+        if (maServers.length === 1 && !$musicAssistantData.url) updateMusicAssistant("url", maServers[0].value)
+    }
+
+    // the user signs in on the Music Assistant login page in the browser, no token has to be copied
+    async function signInMusicAssistant() {
+        if (!maConfig.url || maLoggingIn) return
+
+        maLoggingIn = true
+        maLoginFailed = false
+        const token = await requestMain(Main.MUSIC_ASSISTANT_LOGIN, { url: maConfig.url }, undefined, 200000)
+        maLoggingIn = false
+
+        if (!token) {
+            maLoginFailed = true
+            return
+        }
+
+        updateMusicAssistant("token", token)
+        loadMusicAssistant()
     }
 
     function updateMusicAssistant(key: string, value: any) {
@@ -263,7 +296,10 @@
     }
 
     onMount(() => {
-        if ($musicAssistantData.enabled) loadMusicAssistant()
+        if ($musicAssistantData.enabled) {
+            loadMusicAssistant()
+            findMusicAssistantServers()
+        }
     })
 </script>
 
@@ -482,14 +518,25 @@
     ]}
     on:change={(e) => {
         updateMusicAssistant("enabled", e.detail === "music_assistant")
-        if (e.detail === "music_assistant") loadMusicAssistant()
+        if (e.detail === "music_assistant") {
+            loadMusicAssistant()
+            findMusicAssistantServers()
+        }
     }}
 />
 
 {#if $musicAssistantData.enabled}
     <div class="musicAssistant">
+        {#if maServers.length}
+            <MaterialDropdown label="Server found on the network" value={maServers.find((a) => a.value === maConfig.url)?.value || ""} options={maServers} on:change={(e) => updateMusicAssistant("url", e.detail)} />
+        {/if}
+        <MaterialButton on:click={findMusicAssistantServers} icon="refresh" disabled={maSearching}>{maSearching ? "Searching..." : "Search for servers"}</MaterialButton>
         <MaterialTextInput label="URL" value={$musicAssistantData.url || ""} placeholder="http://192.168.1.10:8095" on:change={(e) => updateMusicAssistant("url", e.detail)} />
-        <MaterialTextInput label="Access token" type="password" value={$musicAssistantData.token || ""} on:change={(e) => updateMusicAssistant("token", e.detail)} />
+        <MaterialButton on:click={signInMusicAssistant} icon="login" disabled={!maConfig.url || maLoggingIn}>{maLoggingIn ? "Waiting for sign in in the browser..." : "Sign in with browser"}</MaterialButton>
+        {#if maLoginFailed}
+            <p style="padding: 0 10px; color: var(--secondary);">Sign in failed or timed out</p>
+        {/if}
+        <MaterialTextInput label="Access token (set by the sign in, or paste one)" type="password" value={$musicAssistantData.token || ""} on:change={(e) => updateMusicAssistant("token", e.detail)} />
         <MaterialButton on:click={loadMusicAssistant} icon="refresh" disabled={!maConfig.url || !maConfig.token}>Load players</MaterialButton>
         {#if maError}
             <p style="padding: 0 10px; color: var(--secondary);">Could not connect to Music Assistant</p>

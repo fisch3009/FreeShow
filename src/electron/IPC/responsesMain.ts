@@ -21,7 +21,7 @@ import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, 
 import { ChurchAppsChat } from "../contentProviders/churchApps/ChurchAppsChat"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
-import { getLocalIPs } from "../data/bonjour"
+import { findServices, getLocalIPs } from "../data/bonjour"
 import { checkIfMediaDownloaded, downloadLessonsMedia, downloadMedia } from "../data/downloadMedia"
 import { importShow } from "../data/import"
 import { save } from "../data/save"
@@ -45,7 +45,7 @@ import { LyricSearch } from "../utils/LyricSearch"
 import { closeMidiInPorts, getMidiInputs, getMidiOutputs, receiveMidi, sendMidi } from "../utils/midi"
 import { deleteShows, deleteShowsNotIndexed, getAllShows, getEmptyShows, refreshAllShows } from "../utils/shows"
 import { correctSpelling } from "../utils/spellcheck"
-import { executeMusicAssistantCommand, getMusicAssistantPlayers, getMusicAssistantPlaylists, getMusicAssistantState, playMusicAssistantMedia } from "../utils/musicAssistant"
+import { executeMusicAssistantCommand, getMusicAssistantPlayers, getMusicAssistantPlaylists, getMusicAssistantState, loginMusicAssistant, playMusicAssistantMedia, serverFromService, type MusicAssistantServer } from "../utils/musicAssistant"
 import { executeSpotifyCommand, getSpotifyState } from "../utils/spotify"
 import checkForUpdates from "../utils/updater"
 import { sendToMain } from "./main"
@@ -274,6 +274,11 @@ export const mainResponses: MainResponses = {
     [Main.MUSIC_ASSISTANT_PLAY]: (data) => playMusicAssistantMedia(data.config, data.uri),
     [Main.MUSIC_ASSISTANT_PLAYERS]: (data) => getMusicAssistantPlayers(data),
     [Main.MUSIC_ASSISTANT_PLAYLISTS]: (data) => getMusicAssistantPlaylists(data),
+    [Main.MUSIC_ASSISTANT_DISCOVER]: async () => {
+        const services = await findServices("mass", "tcp")
+        return services.map(serverFromService).filter((a): a is MusicAssistantServer => !!a)
+    },
+    [Main.MUSIC_ASSISTANT_LOGIN]: (data) => loginMusicAssistant(data.url, (url) => shell.openExternal(url)),
     // FFmpeg
     [Main.FFMPEG_CHECK]: async () => {
         const path = await resolveFfmpegPath()
