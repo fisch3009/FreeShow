@@ -473,19 +473,21 @@
 <!-- Music Assistant -->
 <Title label="Music Assistant" icon="music" />
 
-<InputRow arrow={$musicAssistantData.enabled}>
-    <MaterialToggleSwitch
-        label="Music Assistant"
-        style="width: 100%;"
-        checked={$musicAssistantData.enabled}
-        defaultValue={false}
-        on:change={(e) => {
-            updateMusicAssistant("enabled", e.detail)
-            if (e.detail) loadMusicAssistant()
-        }}
-    />
+<MaterialDropdown
+    label="Music panel source"
+    value={$musicAssistantData.enabled ? "music_assistant" : "spotify"}
+    options={[
+        { value: "spotify", label: "Spotify" },
+        { value: "music_assistant", label: "Music Assistant" }
+    ]}
+    on:change={(e) => {
+        updateMusicAssistant("enabled", e.detail === "music_assistant")
+        if (e.detail === "music_assistant") loadMusicAssistant()
+    }}
+/>
 
-    <div slot="menu">
+{#if $musicAssistantData.enabled}
+    <div class="musicAssistant">
         <MaterialTextInput label="URL" value={$musicAssistantData.url || ""} placeholder="http://192.168.1.10:8095" on:change={(e) => updateMusicAssistant("url", e.detail)} />
         <MaterialTextInput label="Access token" type="password" value={$musicAssistantData.token || ""} on:change={(e) => updateMusicAssistant("token", e.detail)} />
         <MaterialButton on:click={loadMusicAssistant} icon="refresh" disabled={!maConfig.url || !maConfig.token}>Load players</MaterialButton>
@@ -508,4 +510,4 @@
         {/if}
         <MaterialButton icon="add" on:click={addEmptyFavorite}>Add favorite (URI)</MaterialButton>
     </div>
-</InputRow>
+{/if}

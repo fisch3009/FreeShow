@@ -57,10 +57,9 @@ export function getMusicAssistantConfig(): MusicAssistantConfig | null {
     return { url: data.url, token: data.token, playerId: data.playerId }
 }
 
-// Spotify has priority, if it is not running the selected Music Assistant player is used
+// Spotify is the default source. If Music Assistant is selected in the settings, Spotify is ignored (even if it is running)
 async function requestState(): Promise<MediaState | null> {
-    const spotify = await requestMain(Main.SPOTIFY_GET_STATE)
-    if (spotify) return spotify
+    if (!get(musicAssistantData).enabled) return requestMain(Main.SPOTIFY_GET_STATE)
 
     const config = getMusicAssistantConfig()
     if (!config) return null
